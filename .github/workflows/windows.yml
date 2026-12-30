@@ -5,44 +5,19 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (auto detects v0.0.1 or 0.0.1)
+        description: Tag to build and publish (creates the Release if missing)
         required: true
-        default: auto
+        default: v0.0.1
   push:
     branches: ['**']
   pull_request:
 permissions:
   contents: read
 jobs:
-  resolve:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      id: ${{ steps.lookup.outputs.id }}
-      tag: ${{ steps.lookup.outputs.tag }}
-    steps:
-      - id: lookup
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUEST: ${{ github.event.release.tag_name || inputs.tag }}
-        run: |
-          set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
-          jq -s 'add // []' releases.json > all.json
-          jq -r '.[] | [.tag_name,.name,.draft] | @tsv' all.json
-          row=$(jq -cer --arg t "$REQUEST" '
-            [.[] | select((.tag_name=="v0.0.1" or .tag_name=="0.0.1") and
-              ($t=="auto" or .tag_name==$t))] |
-            if length==1 then .[0] else error("Expected one matching Release. Check the tag list above, then select the exact tag or create the missing Release.") end' all.json)
-          echo "id=$(jq -r .id <<< "$row")" >> "$GITHUB_OUTPUT"
-          echo "tag=$(jq -r .tag_name <<< "$row")" >> "$GITHUB_OUTPUT"
   build:
-    needs: resolve
     runs-on: windows-latest
     env:
-      TAG: ${{ needs.resolve.outputs.tag }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - name: Download exact source revision
         shell: pwsh
@@ -52,7 +27,10 @@ jobs:
           $ref = $env:GITHUB_SHA
           if ($env:TAG) {
             if ($env:TAG -notmatch '^v?0\.0\.1$') { throw 'Expected tag v0.0.1 or 0.0.1' }
-            $ref = "refs/tags/$env:TAG"
+            $tags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name'
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot read tags' }
+            if ($tags -contains $env:TAG) { $ref = "refs/tags/$env:TAG" }
+            Write-Host "Building $ref"
           }
           $zip = Join-Path $env:RUNNER_TEMP source.zip
           Invoke-WebRequest -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/zipball/$ref" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -OutFile $zip
@@ -87,7 +65,7 @@ jobs:
           if-no-files-found: error
   publish:
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-    needs: [resolve, build]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,26 +74,28 @@ jobs:
         with:
           name: Windows-build
           path: out
-      - name: Upload missing files by release ID
+      - name: Publish Windows files
         env:
           GH_TOKEN: ${{ github.token }}
-          RID: ${{ needs.resolve.outputs.id }}
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
-          endpoint="repos/$GITHUB_REPOSITORY/releases/$RID"
-          release=$(gh api "$endpoint")
-          jq -e --arg t "$TAG" '.tag_name==$t' <<< "$release"
-          url=$(jq -r '.upload_url | split("{")[0]' <<< "$release")
-          expected="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RID/assets"
-          [[ "${url,,}" == "${expected,,}" ]]
-          for file in out/VietHoa-Native-0.0.1.exe out/VietHoa-Native-0.0.1-Portable.zip; do
-            name=$(basename "$file")
-            test -s "$file"
-            if jq -e --arg n "$name" 'any(.assets[]; .name==$n and .state=="uploaded")' <<< "$release" >/dev/null; then
-              echo "Already uploaded: $name"
+          [[ "$TAG" =~ ^v?0\.0\.1$ ]]
+          files=(out/VietHoa-Native-0.0.1.exe out/VietHoa-Native-0.0.1-Portable.zip)
+          for f in "${files[@]}"; do test -s "$f"; done
+          api="repos/$GITHUB_REPOSITORY/releases"
+          gh api --paginate "$api?per_page=100" > releases.json
+          row=$(jq -sc --arg t "$TAG" 'add // [] | map(select(.tag_name==$t)) | first // empty' releases.json)
+          if [[ -z "$row" ]]; then
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "VietHoa Native 0.0.1" --notes "Windows x64. Run the standalone EXE or extract the portable ZIP. No separate Python installation required."
+            exit 0
+          fi
+          id=$(jq -r .id <<< "$row")
+          for f in "${files[@]}"; do
+            name=$(basename "$f")
+            if jq -e --arg n "$name" 'any(.assets[]; .name==$n and .state=="uploaded")' <<< "$row" >/dev/null; then
               continue
             fi
-            curl --fail-with-body --silent --show-error -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$file" "$url?name=$name" | jq -e '.state=="uploaded"'
+            curl --fail-with-body -sS -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://uploads.github.com/$api/$id/assets?name=$name" | jq -e '.state=="uploaded"'
           done
-          gh api "$endpoint" --jq '.assets[].browser_download_url'
+          jq -r .html_url <<< "$row"
