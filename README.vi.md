@@ -16,7 +16,7 @@ Công cụ cá nhân hỗ trợ cài giao diện, phụ đề và phông tiếng
 
 1. Chạy Native một lần để tạo cache rồi đóng game và launcher.
 2. Trong **Cài đặt**, chọn thư mục chứa vodka-continued.exe. Ở mục **File Zip Việt Hóa**, chọn ZIP NeverDie 1.4 R9 gốc, không giải nén.
-3. Chỉ cần chọn thư mục Continued và ZIP. Các thành phần Native và thư mục mods được nhận diện tự động. Vào **Hệ thống → Kiểm tra lại** để xem thư viện hệ thống, tiến trình đang chạy, tính toàn vẹn của ZIP, quyền ghi, dung lượng và mod trùng. Công cụ tạo rồi xóa tệp tạm để thử quyền ghi. Ổ đĩa cần đủ chỗ cho dữ liệu giải nén cộng 4 MiB.
+3. Chỉ cần chọn thư mục Continued và ZIP. Các thành phần Native và thư mục mods được nhận diện tự động. Nếu đã chuyển cache, dùng **Cache Native → Chọn** để chọn thư mục cache, native hoặc thư mục con chứa larp.exe. Thư mục chỉ chứa shader sẽ không đủ. Bấm **Tự dò** để đặt lại. Lựa chọn có hiệu lực đến khi chọn lại thư mục Continued hoặc đóng ứng dụng. Vào **Hệ thống → Kiểm tra lại** để xem thư viện hệ thống, tiến trình đang chạy, tính toàn vẹn của ZIP, quyền ghi, dung lượng và mod trùng. Công cụ tạo rồi xóa tệp tạm để thử quyền ghi. Ổ đĩa cần đủ chỗ cho dữ liệu giải nén cộng 4 MiB.
 4. Đọc nội dung miễn trừ và đánh dấu nếu đồng ý. Bấm **Cài Việt hóa**, xem thư mục đích cùng danh sách tệp rồi xác nhận. Ứng dụng kiểm tra lại trước khi ghi.
 5. Bật mod trong launcher, chọn Native, để ngôn ngữ English và bật phụ đề. Nếu không thấy tiếng Việt, mở **Tiện ích → Nhật ký Việt hóa**.
 

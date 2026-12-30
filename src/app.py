@@ -126,9 +126,14 @@ class Window:
         self.start(scan,show,'Đang kiểm tra…')
 
     def choose(self,key):
-        if key not in ('root','zip'):return
+        if key not in ('root','zip','cache') or self.busy:return
         if key=='root':
             val=filedialog.askdirectory(title='Chọn thư mục Vodka Continued',mustexist=True)
+        elif key=='cache':
+            val=filedialog.askdirectory(title='Chọn cache, native hoặc thư mục chứa larp.exe',mustexist=True)
+            if val and Path(val).parent==Path(val):
+                messagebox.showwarning('Cache Native','Chọn thư mục cache hoặc native bên trong ổ đĩa.')
+                return
         else:
             pattern=NAMES.get(key,'*.zip')
             val=filedialog.askopenfilename(title=LABELS[key],filetypes=[(pattern,pattern)])
@@ -165,9 +170,11 @@ class Window:
     def diagnostics(self):
         if not self.root:return None,'Chọn thư mục Vodka Continued.'
         missing=[LABELS[k] for k in ('exe','lib','host','mods') if k not in self.paths]
+        if 'host' not in self.paths and 'cache' in self.manual:
+            return False,'Không tìm thấy larp.exe tương thích. Chọn thư mục cache hoặc native, không chọn thư mục chỉ chứa shader.'
         if missing:
             return False,'Thiếu hoặc không khớp: '+', '.join(missing)+'. Kiểm tra thư mục và chạy Native một lần.'
-        return True,'Đã nhận diện Native. Thư mục đích: '+str(self.paths['mods'])
+        return True,'Native: '+str(self.paths['host'])+' • Mods: '+str(self.paths['mods'])
 
     def status(self):
         if self.busy:return self.busy
@@ -222,7 +229,15 @@ class Window:
                 if key=='zip' and not path and 'zip' in self.checks:
                     ok=False
                     detail=self.checks['zip'][1]
-                self.row(148+i*92,92,right,label,detail,ok,'Đổi' if path else 'Chọn',lambda k=key:self.choose(k))
+                self.row(136+i*73,73,right,label,detail,ok,'Đổi' if path else 'Chọn',lambda k=key:self.choose(k))
+            cache=self.manual.get('cache')
+            if self.root:
+                c.text(32,305,'Cache Native (tùy chọn)',14,INK,True)
+                detail=str(cache) if cache else 'Tự dò • Chọn thư mục nếu đã chuyển cache sang ổ khác.'
+                c.text(32,329,detail,12,SOFT,limit=right-(264 if cache else 165))
+                c.button(right-116,300,92,32,'Đổi' if cache else 'Chọn',lambda:self.choose('cache'))
+                if cache:c.button(right-216,300,92,32,'Tự dò',self.reset)
+                c.rect(30,352,right-53,1,EDGE)
             c.text(32,377,'Trạng thái cài đặt',18,INK,True)
             errors=[v[1] for v in self.checks.values() if not v[0]]
             if self.busy:tip=self.busy

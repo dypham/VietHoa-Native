@@ -97,6 +97,10 @@ def discover(root, manual=None):
     for cache in unique(caches):
         files.extend(walk(cache,7))
     files=unique(files)
+    if 'cache' in manual:
+        files=[p for p in files if p.name.lower()!=NAMES['host']]
+        files=unique(files+[p for p in walk(manual['cache'],7)
+                            if p.name.lower() in (NAMES['host'],NAMES['lib'])])
     opts={k:[p for p in files if p.name.lower()==n and check(k,p)] for k,n in NAMES.items()}
     # Use a matching host from the most recent compatible generation.
     if opts['host']:

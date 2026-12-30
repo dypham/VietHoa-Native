@@ -16,7 +16,7 @@ Install Vietnamese subtitles, interface text and font for the Native renderer in
 
 1. Start the Native renderer once to generate its cache. Exit the game and launcher.
 2. Open **Cài đặt**. Select the folder containing vodka-continued.exe and choose the original translation ZIP under **File Zip Việt Hóa**. Leave the ZIP compressed.
-3. Only the launcher folder and ZIP are required. Native files and the mods folder are detected automatically. Use **Hệ thống → Kiểm tra lại** to check the runtime, running processes, file integrity, disk space, write access and conflicting mods. The checks create and remove temporary probe files. Staging requires the unpacked payload size plus 4 MiB of free space.
+3. Only the launcher folder and ZIP are required. Native files and the mods folder are detected automatically. If you moved the cache, use **Cache Native → Chọn** to select the cache, native or build directory containing larp.exe. Shader files alone are insufficient. **Tự dò** restores automatic detection. The override lasts until you reselect Continued or close the app. Use **Hệ thống → Kiểm tra lại** to check the runtime, running processes, file integrity, disk space, write access and conflicting mods. The checks create and remove temporary probe files. Staging requires the unpacked payload size plus 4 MiB of free space.
 4. Read the personal-use disclaimer. If you agree, tick the box, click **Cài Việt hóa**, review the destination and file list and confirm. The utility checks again before writing.
 5. Start Native with mods enabled, select English and enable subtitles. Check **Tiện ích → Nhật ký Việt hóa** if the translation does not appear.
 

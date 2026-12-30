@@ -54,6 +54,20 @@ class Tests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_custom_cache(self):
+        cache=self.root.parent/'Ổ khác/cache'
+        old=fixture(cache/'native/old/larp.exe',sample_host())
+        host=fixture(cache/'native/new/larp.exe',sample_host())
+        os.utime(old,(1650000000,1650000000))
+        for folder in (cache,cache/'native',host.parent):
+            result=discovery.discover(self.root,{'cache':folder}).selected
+            self.assertEqual(result['host'],host)
+            self.assertEqual(result['mods'],self.m)
+        host.write_bytes(b'incompatible')
+        self.assertNotIn('host',discovery.discover(self.root,{'cache':host.parent}).selected)
+        self.assertNotIn('host',discovery.discover(self.root,{'cache':cache/'missing'}).selected)
+        self.assertEqual(self.scan()['host'],self.host)
+
     def scan(self):
         return discovery.discover(self.root,{'zip':self.package}).selected
 
