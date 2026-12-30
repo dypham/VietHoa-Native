@@ -5,19 +5,44 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing Release tag
+        description: Release tag (auto detects v0.0.1 or 0.0.1)
         required: true
-        default: v0.0.1
+        default: auto
   push:
     branches: ['**']
   pull_request:
 permissions:
   contents: read
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      id: ${{ steps.lookup.outputs.id }}
+      tag: ${{ steps.lookup.outputs.tag }}
+    steps:
+      - id: lookup
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          jq -s 'add // []' releases.json > all.json
+          jq -r '.[] | [.tag_name,.name,.draft] | @tsv' all.json
+          row=$(jq -cer --arg t "$REQUEST" '
+            [.[] | select((.tag_name=="v0.0.1" or .tag_name=="0.0.1") and
+              ($t=="auto" or .tag_name==$t))] |
+            if length==1 then .[0] else error("Expected one matching Release. Check the tag list above, then select the exact tag or create the missing Release.") end' all.json)
+          echo "id=$(jq -r .id <<< "$row")" >> "$GITHUB_OUTPUT"
+          echo "tag=$(jq -r .tag_name <<< "$row")" >> "$GITHUB_OUTPUT"
   build:
+    needs: resolve
     runs-on: windows-latest
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ needs.resolve.outputs.tag }}
     steps:
       - name: Download exact source revision
         shell: pwsh
@@ -62,7 +87,7 @@ jobs:
           if-no-files-found: error
   publish:
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-    needs: build
+    needs: [resolve, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -71,14 +96,26 @@ jobs:
         with:
           name: Windows-build
           path: out
-      - name: Attach missing binaries to existing release
+      - name: Upload missing files by release ID
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RID: ${{ needs.resolve.outputs.id }}
+          TAG: ${{ needs.resolve.outputs.tag }}
         run: |
-          existing=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$RID"
+          release=$(gh api "$endpoint")
+          jq -e --arg t "$TAG" '.tag_name==$t' <<< "$release"
+          url=$(jq -r '.upload_url | split("{")[0]' <<< "$release")
+          expected="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RID/assets"
+          [[ "${url,,}" == "${expected,,}" ]]
           for file in out/VietHoa-Native-0.0.1.exe out/VietHoa-Native-0.0.1-Portable.zip; do
-            if ! grep -Fxq "$(basename "$file")" <<< "$existing"; then
-              gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY"
+            name=$(basename "$file")
+            test -s "$file"
+            if jq -e --arg n "$name" 'any(.assets[]; .name==$n and .state=="uploaded")' <<< "$release" >/dev/null; then
+              echo "Already uploaded: $name"
+              continue
             fi
+            curl --fail-with-body --silent --show-error -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$file" "$url?name=$name" | jq -e '.state=="uploaded"'
           done
+          gh api "$endpoint" --jq '.assets[].browser_download_url'
